@@ -4,6 +4,15 @@
 **License**: MIT  
 **Philosophy**: Machine World Only
 
+## Related Repositories
+
+- **SYF-Core** — Canonical law (immutable)  
+  https://github.com/AnathemaOfficial/SYF-Core
+
+- **SYF-Minimal** — Non-canonical reference implementation  
+  https://github.com/AnathemaOfficial/SYF-Minimal
+
+
 ## Purpose
 
 This repository is the **experimental hub** for the SYF (Systemic Fire Law) project.
