@@ -82,7 +82,7 @@ This lab is:
 
 We seek logical and structural critique, not adoption metrics.
 
-
+```mermaid
 graph TD
     %% Styles
     classDef kernel fill:#f9f9f9,stroke:#333,stroke-width:2px,color:#000;
@@ -107,6 +107,8 @@ graph TD
     CORE --> FRAME
     FRAME --> INO
     INO --> APP
+```
+
 ---
 
 **Machine World Only.**
