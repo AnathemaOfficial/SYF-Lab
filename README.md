@@ -94,14 +94,14 @@ graph TD
     %% Nodes
     subgraph MACHINE_WORLD ["IMMUTABLE ZONE (Machine World)"]
         direction TB
-        CORE("🔒 SYF CORE<br/>(Kernel / The Law)<br/>R = (F×E)/K"):::kernel
-        FRAME("📦 FRAME-R<br/>(Transport / Framing)<br/>No Interpretation"):::frame
+        CORE("SYF CORE<br/>(Kernel / The Law)<br/>R = (F×E)/K"):::kernel
+        FRAME("FRAME-R<br/>(Transport / Framing)<br/>No Interpretation"):::frame
     end
 
     subgraph USER_WORLD ["INTERVENTION ZONE (Userland)"]
         direction TB
-        INO("👁️ INOCULUMS<br/>(Read-Only Observers)<br/>No Modification"):::obs
-        APP("⚡ USERLAND<br/>(Applications / Decisions)<br/>Action Authority"):::user
+        INO("INOCULUMS<br/>(Read-Only Observers)<br/>No Modification"):::obs
+        APP("USERLAND<br/>(Applications / Decisions)<br/>Action Authority"):::user
     end
 
     %% Flow
