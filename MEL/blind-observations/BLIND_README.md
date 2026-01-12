@@ -59,7 +59,7 @@ Where:
 
 A successful blind read demonstrates:
 1. Independent identification of SyFF as mathematical core
-2. Recognition of FirePlank™ as continuity mechanism
+2. Recognition of FirePlank as continuity mechanism
 3. Understanding of axioms as non-negotiable constraints
 4. Clear distinction between kernel and derived systems
 5. Acknowledgment that R carries no semantic meaning
