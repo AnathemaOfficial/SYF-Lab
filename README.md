@@ -83,8 +83,7 @@ This lab is:
 We seek logical and structural critique, not adoption metrics.
 
 
-### PRIMORDIAL_PIPELINE_OVERVIEW
-
+```mermaid
 graph TD
     %% Styles
     classDef kernel fill:#f9f9f9,stroke:#333,stroke-width:2px,color:#000;
@@ -106,14 +105,14 @@ graph TD
     end
 
     %% Flow
-    CORE ==>|Raw Signal R| FRAME
-    FRAME ==>|Framed Signal R| INO
-    INO -->|Observed Data| APP
+    CORE ==> |Raw Signal R| FRAME
+    FRAME ==> |Framed Signal R| INO
+    INO --> |Observed Data| APP
 
     %% Constraints
     linkStyle 0,1 stroke-width:3px,fill:none,stroke:#333;
     linkStyle 2 stroke-width:2px,fill:none,stroke:#666;
-
+```
 ---
 
 **Machine World Only.**
