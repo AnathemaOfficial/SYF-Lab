@@ -5,7 +5,7 @@ their role, and their current visibility.
 
 | Module        | Role                              | Status     | Location |
 |---------------|-----------------------------------|------------|----------|
-| SYF-Core      | Law-bearing kernel                | Public · Frozen | [SYF-Core](https://github.com/syfcore/SYF-Core) |
+| SYF-Core      | Law-bearing kernel                | Public · Frozen | [SYF-Core](https://github.com/AnathemaOfficial/SYF-Core) |
 | SYF-Lab       | Experimental hub                  | Public · Active | This repository |
 | FRAME-R       | Signal framing specification      | Public · Frozen | `FRAME-R.md` |
 | Inoculums     | Read-only observer pattern        | Public · Specification | `MEL/inoculums/` |
