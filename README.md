@@ -1,8 +1,32 @@
+![Status: Experimental / Non-Canon](https://img.shields.io/badge/STATUS-EXPERIMENTAL%20%2F%20NON--CANON-444444?style=for-the-badge)
+
+---
+
 # SYF Lab — Systemic Fire Law
 
 **Status**: Experimental · Non-Canon  
 **License**: MIT  
 **Philosophy**: Machine World Only
+
+---
+
+## Canonical Reference
+
+This repository (**SYF-Lab**) is an experimental and non-canonical environment.
+
+All definitions, invariants, and safety constraints are defined exclusively in
+the **Systemic Fire Law (SYF)** canonical repository:
+
+→ https://github.com/AnathemaOfficial/SYF-Core
+
+In case of discrepancy:
+- **SYF-Core prevails**
+- SYF-Lab must adapt or be discarded
+
+This repository does not define law, policy, or invariants.
+It operates strictly under the constraints established by SYF-Core.
+
+---
 
 ## Related Repositories
 
