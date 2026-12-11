@@ -24,17 +24,31 @@ The reference is the median centered RMS of its complete windows. A recording wi
 
 ## Keep the run in WAX
 
-Use the reference CLI from a local [WMW checkout](https://github.com/AnathemaOfficial/WMW), with its Python dependencies installed. Use the same Python interpreter for the WAX node across runs. From the WMW root, create the lab node once. Reuse the explicit `--data` path for each later run and give each imprint its own reference.
+The CSV replay runs independently with standard Python. This optional section assumes access to the WMW Python reference CLI (`python -m wax.cli`) with original-payload cells (format 2). A local run on Windows with Python 3.14.0 verified that format. Use the same Python interpreter for the WAX node across runs. In the same PowerShell session, switch to your WMW checkout and initialize a dedicated lab node once.
 
 ```powershell
+if (-not $lab -or -not (Test-Path -LiteralPath "$lab/replay.json" -PathType Leaf)) { throw 'Set $lab to the directory containing replay.json' }
 python -m wax.cli --data "$lab/wax" init
 if ($LASTEXITCODE -ne 0) { throw 'WAX initialization failed' }
+```
+
+For each run, set `$lab` to the lab directory, use a distinct reference and keep the receipt. A new PowerShell session needs the same directory path.
+
+```powershell
+if (-not $lab -or -not (Test-Path -LiteralPath "$lab/wax" -PathType Container)) { throw 'Set $lab to the initialized lab directory' }
 $receipt = python -m wax.cli --data "$lab/wax" imprint --type note --source external `
   --ref syf-lab/motor-vibration/synthetic-demo-01 --file "$lab/replay.json"
 if ($LASTEXITCODE -ne 0) { throw 'WAX imprint failed' }
 $cellId = ($receipt | ConvertFrom-Json).cell_id
-python -m wax.cli --data "$lab/wax" zoom $cellId
+$readback = python -m wax.cli --data "$lab/wax" zoom $cellId
+if ($LASTEXITCODE -ne 0) { throw 'WAX readback failed' }
+$cell = ($readback | ConvertFrom-Json).cell
+$expected = [IO.File]::ReadAllText("$lab/replay.json")
+if ($cell.v -ne 2 -or -not [string]::Equals($expected, $cell.payload, [StringComparison]::Ordinal)) {
+  throw 'WAX payload differs from the recorded replay'
+}
 python -m wax.cli --data "$lab/wax" verify
+if ($LASTEXITCODE -ne 0) { throw 'WAX verification failed' }
 ```
 
 Compare the JSON in the zoom response's `cell.payload` with the report. `verify` checks the signed history and rebuilds the index for comparison. Store the lab node outside version control, including its keys. The WAX cell holds the run summary and source hashes. Keep the original recordings separately if the experiment needs exact replay.
@@ -47,6 +61,25 @@ The first recorded replay used two captures from [VBL-VA001](https://doi.org/10.
 | --- | --- |
 | Nominal reference | `VBL-VA001/normal/normal_000-2_Ch08_100g_PE_Acceleration.csv` |
 | Bearing-fault capture | `VBL-VA001/bearing/bearing_000-2_Ch08_100g_PE_Acceleration.csv` |
+
+To reproduce the exact CSV bytes, run this Python snippet beside the downloaded `VBL-VA001.zip` in a working directory outside the checkout. The [reference report](vbl-replay.json) contains the expected SHA-256 for each derived file.
+
+```python
+import csv
+import io
+from pathlib import Path
+from zipfile import ZipFile
+
+with ZipFile("VBL-VA001.zip") as archive:
+    for condition in ("normal", "bearing"):
+        name = f"{condition}_000-2_Ch08_100g_PE_Acceleration.csv"
+        with archive.open(f"VBL-VA001/{condition}/{name}") as member:
+            rows = csv.reader(io.TextIOWrapper(member, encoding="ascii", newline=""))
+            with Path(f"{condition}-x.csv").open("x", encoding="ascii", newline="\n") as output:
+                output.write("acceleration\n")
+                for row in rows:
+                    output.write(row[1].strip() + "\n")
+```
 
 To reproduce it, extract the second column (X acceleration, in g) from each headerless source into a separate CSV with the `acceleration` header. Retain the sample order and values. Use `--sample-rate-hz 20000 --window-samples 2000 --threshold-ratio 1.5`. The replay flagged 49 of 49 complete windows, with a peak ratio of about 3.16. The two conditions were recorded on different pumps, so this result demonstrates replay and logging on recorded data. Estimating detector performance requires more captures and control for the pump and operating conditions.
 

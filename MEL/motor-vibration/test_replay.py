@@ -62,6 +62,12 @@ class ReplayTests(unittest.TestCase):
         self.assertEqual(result.stdout, "")
         self.assertIn("reference", result.stderr.lower())
 
+    def test_rejects_constant_reference(self) -> None:
+        result = self.run_replay([3, 3, 3, 3], [-1, 1, -1, 1])
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("reference median RMS", result.stderr)
+
     def test_rejects_nonfinite_recording_even_in_discarded_tail(self) -> None:
         result = self.run_replay([-2, 2, -2, 2], [-2, 2, -2, 2, "NaN"])
 
