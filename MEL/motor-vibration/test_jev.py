@@ -79,6 +79,23 @@ class JevTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             jev.checked_answer(reply)
 
+    def test_live_choice_can_correct_both_kinds_of_baseline_errors(self):
+        for capture, label, before, after in (
+            (report(1.48, 0), "review", "miss", "true_positive"),
+            (report(1.52, 1), "nominal", "false_alarm", "true_negative"),
+        ):
+            with self.subTest(label=label):
+                reply = provider_reply()
+                answer = reply["answers"]["assessment"]
+                answer["choice"] = label
+                answer["probabilities"] = {key: float(key == label) for key in jev.CHOICES}
+                answer["confidence"] = 1.0
+                with patch.dict("os.environ", {"TYPESAFE_API_KEY": "test-fixture"}), \
+                        patch.object(jev, "call_jev", return_value=reply):
+                    row = jev.evaluate(capture, label, "jev-latest", True)
+                self.assertEqual(row["baseline"]["outcome"], before)
+                self.assertEqual(row["assisted"]["outcome"], after)
+
     def test_malformed_replay_fails_before_a_request(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp, "bad.json")

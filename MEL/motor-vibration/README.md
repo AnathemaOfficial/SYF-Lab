@@ -98,7 +98,7 @@ python -B MEL/motor-vibration/jev.py "$lab/replay.json"
 To exercise the ambiguous path with synthetic data, reuse the reference from the replay example and generate a capture with a peak ratio of 1.48. The threshold is 1.5.
 
 ```powershell
-Set-Content -LiteralPath "$lab/borderline.csv" -Encoding ascii -Value @('acceleration', -1.48, 1.48, -1.48, 1.48)
+Set-Content -LiteralPath "$lab/borderline.csv" -Encoding ascii -Value @('acceleration', '-1.48', '1.48', '-1.48', '1.48')
 $report = python -B MEL/motor-vibration/replay.py --reference "$lab/reference.csv" `
   --recording "$lab/borderline.csv" --sample-rate-hz 128 --window-samples 4 --source synthetic-borderline
 if ($LASTEXITCODE -ne 0) { throw 'Vibration replay failed' }
@@ -108,7 +108,7 @@ python -B MEL/motor-vibration/jev.py "$lab/borderline.json"
 
 The offline output shows the proposed TypeSafe request and leaves the response pending. To measure a live decision, configure `TYPESAFE_API_KEY` in the process environment and add `--live`. The request contains the model selector, a fixed question and four measurements: the total and flagged window counts, peak ratio, and threshold. The evaluation records the model identifier returned by the service, its choice, probabilities, confidence, and request latency. The default model selector is `jev-latest`. Use `--model` to choose a specific available version. [TypeSafe Choice documentation](https://docs.typesafe.ai/primitives/choice)
 
-For a labeled comparison, use `--label nominal` or `--label review` from an independent assessment of the capture. The label stays in the local result. Across held-out captures, count false alarms, misses and abstentions per arm, and report the number of actual Jev calls. Record each comparison JSON as its own WAX note using the imprint procedure above. Its replay hash identifies the exact input report.
+For a labeled comparison, use `--label nominal` or `--label review` from an independent assessment of the capture. The label stays in the local result. Across held-out captures, count false alarms, misses and abstentions per arm. Track attempted calls, including API or response errors that exit with a nonzero status and produce no result row. Record each completed comparison JSON as its own WAX note using the imprint procedure above. Its replay hash identifies the exact input report.
 
 ```sh
 python -B -m unittest discover -s MEL/motor-vibration -v
