@@ -70,12 +70,17 @@ import io
 from pathlib import Path
 from zipfile import ZipFile
 
+captures = (
+    ("normal", "000-2", "normal-x.csv"),
+    ("bearing", "000-2", "bearing-x.csv"),
+)
+
 with ZipFile("VBL-VA001.zip") as archive:
-    for condition in ("normal", "bearing"):
-        name = f"{condition}_000-2_Ch08_100g_PE_Acceleration.csv"
+    for condition, capture, filename in captures:
+        name = f"{condition}_{capture}_Ch08_100g_PE_Acceleration.csv"
         with archive.open(f"VBL-VA001/{condition}/{name}") as member:
             rows = csv.reader(io.TextIOWrapper(member, encoding="ascii", newline=""))
-            with Path(f"{condition}-x.csv").open("x", encoding="ascii", newline="\n") as output:
+            with Path(filename).open("x", encoding="ascii", newline="\n") as output:
                 output.write("acceleration\n")
                 for row in rows:
                     output.write(row[1].strip() + "\n")
@@ -91,7 +96,104 @@ The replay flagged 49 of 49 complete windows, with a peak ratio of about 3.16. T
 
 Use separately recorded captures with a known condition and matched motor speed and load. Record the original source, specific capture and channel, units and any conversion used to obtain each CSV. Use disjoint recordings for the nominal reference and evaluation. For a Jev comparison, replay the same held-out captures through the local baseline and through a version that requests a typed judgment from Jev for ambiguous cases. Compare false alarms, missed detections and request latency. A model score describes its judgment on the supplied measurements.
 
-The current runner accepts recordings supplied as CSV. A live Nexus-Probe adapter, the Jev comparison and an analog front end are future experiments.
+The current runner accepts recordings supplied as CSV. A live Nexus-Probe adapter and an analog front end are future experiments.
+
+## Compare the local decision with Jev
+
+Run the commands below from the SYF-Lab root. The first command evaluates the saved replay offline. The baseline flags a capture for review if any complete window reaches the RMS threshold. The assisted arm uses that decision unless the peak ratio falls within 10% on either side of the threshold. This initial band is an experimental setting. The recorded VBL example above takes the local path in both arms.
+
+```powershell
+python -B MEL/motor-vibration/jev.py "$lab/replay.json"
+```
+
+To exercise the ambiguous path with synthetic data, reuse the reference from the replay example and generate a capture with a peak ratio of 1.48. The threshold is 1.5.
+
+```powershell
+Set-Content -LiteralPath "$lab/borderline.csv" -Encoding ascii -Value @('acceleration', '-1.48', '1.48', '-1.48', '1.48')
+$report = python -B MEL/motor-vibration/replay.py --reference "$lab/reference.csv" `
+  --recording "$lab/borderline.csv" --sample-rate-hz 128 --window-samples 4 --source synthetic-borderline
+if ($LASTEXITCODE -ne 0) { throw 'Vibration replay failed' }
+Set-Content -LiteralPath "$lab/borderline.json" -Encoding ascii -Value $report
+python -B MEL/motor-vibration/jev.py "$lab/borderline.json"
+```
+
+The offline output shows the proposed TypeSafe request and leaves the response pending. To measure a live decision, configure `TYPESAFE_API_KEY` in the process environment and add `--live`. The request contains the model selector, a fixed question and four numeric fields summarizing the replay and its configuration. These are the total and flagged window counts, the peak ratio and the configured threshold. The evaluation records the model identifier returned by the service, its choice, probabilities, confidence, and request latency. The default model selector is `jev-latest`. Use `--model` to choose a specific available version. [TypeSafe Choice documentation](https://docs.typesafe.ai/primitives/choice)
+
+For a labeled comparison, use `--label nominal` or `--label review` from an independent assessment of the capture. The label stays in the local result. Report how many held-out labeled captures have decisions from both arms. Compare false alarms and misses on those same captures, and count abstentions, pending decisions and unlabeled captures separately. Track attempted calls, including API or response errors that exit with a nonzero status and produce no result row. Record each completed comparison JSON as its own WAX note using the imprint procedure above. Its replay hash identifies the exact input report.
+
+### Reproduce the two direct VBL checks
+
+The first live Jev trial reused two captures from the recorded local-detector cohort. Both peak ratios were outside the ordinary Jev routing band of 1.35–1.65. These direct checks called Jev explicitly to verify the request and response on recorded signals. The dataset's normal condition maps to `nominal` and its bearing-fault condition maps to `review` for this bench comparison. Model scores are uncalibrated for this application. Evaluating decisions near the threshold requires separate captures that reach the ordinary Jev route.
+
+Place `VBL-VA001.zip` in a fresh working directory. Run the extraction snippet from [Evaluate on recorded signals](#evaluate-on-recorded-signals) there with `captures` set to this list. It extracts X-axis acceleration (g) from the `Ch08` members and uses normal `000-2` as the reference.
+
+```python
+captures = (
+    ("normal", "000-2", "normal-x.csv"),
+    ("normal", "001-2", "normal-001-2-x.csv"),
+    ("bearing", "001-2", "bearing-001-2-x.csv"),
+)
+```
+
+Save the following as `direct-check.py` in that directory. It uses 20,000 Hz, 2,000 samples per window and a threshold ratio of 1.5. The default prints both complete requests offline. To submit the two direct calls, set `TYPESAFE_API_KEY` in the process environment and add `--live`.
+
+```python
+import argparse
+import json
+import os
+from pathlib import Path
+import sys
+import time
+
+parser = argparse.ArgumentParser()
+parser.add_argument("checkout", type=Path, help="Path to the SYF-Lab checkout")
+parser.add_argument("--live", action="store_true")
+args = parser.parse_args()
+
+sys.path.insert(0, str(args.checkout.resolve() / "MEL" / "motor-vibration"))
+from jev import build_request, call_jev, checked_answer, observation
+from replay import replay
+
+key = os.environ.get("TYPESAFE_API_KEY", "") if args.live else ""
+if args.live and (not key or not all(33 <= ord(char) <= 126 for char in key)):
+    parser.error("set a valid TYPESAFE_API_KEY for live checks")
+
+for capture in ("normal-001-2", "bearing-001-2"):
+    report = replay(argparse.Namespace(
+        reference=Path("normal-x.csv"),
+        recording=Path(f"{capture}-x.csv"),
+        sample_rate_hz=20_000.0,
+        window_samples=2_000,
+        threshold_ratio=1.5,
+        source=f"zenodo:7006575/Ch08/X/{capture}",
+    ))
+    request = build_request(observation(report), "jev-latest")
+    result = {"capture": capture, "request": request}
+    if args.live:
+        start = time.perf_counter()
+        result["answer"] = checked_answer(call_jev(request, key))
+        result["latency_ms"] = round((time.perf_counter() - start) * 1000, 2)
+    print(json.dumps(result, sort_keys=True, allow_nan=False))
+```
+
+```sh
+python -B direct-check.py "/path/to/SYF-Lab"
+python -B direct-check.py "/path/to/SYF-Lab" --live
+```
+
+The original calls requested `jev-latest` with the `centered-rms-review.v1` rubric. Both returned `jev-1.14.0`. The four numeric inputs are reproducible from the archive. The responses and round-trip times shown here are observations from those calls.
+
+| Capture | Complete windows | Flagged windows | Peak ratio | Threshold ratio |
+| --- | ---: | ---: | ---: | ---: |
+| Normal 001-2 | 49 | 0 | 1.0903733540836555 | 1.5 |
+| Bearing 001-2 | 49 | 49 | 3.0904842035092748 | 1.5 |
+
+| Capture | Choice | P(nominal) | P(review) | P(insufficient) | Confidence | Round-trip time |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Normal 001-2 | nominal | 0.83 | 0.16 | 0.01 | 0.74 | 184.97 ms |
+| Bearing 001-2 | review | 0.00 | 1.00 | 0.00 | 1.00 | 143.23 ms |
+
+## Run the tests
 
 ```sh
 python -B -m unittest discover -s MEL/motor-vibration -v
