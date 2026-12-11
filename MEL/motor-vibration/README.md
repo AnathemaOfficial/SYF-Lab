@@ -1,0 +1,98 @@
+# Motor vibration replay
+
+This experiment replays sampled motor vibration against a nominal reference and records the outcome in an isolated WAX node. It establishes an auditable software baseline for a future Nexus-Probe input and a paired evaluation with Jev from TypeSafe.
+
+## Replay a capture
+
+Use Python 3.12 or later. The replay script uses the standard library and loads each CSV into memory, which suits short captures. Supply two UTF-8 CSV files with a single `acceleration` column, one finite sample per row, and a known shared sample rate. Use the same units, sensor axis, mounting and comparable motor speed and load in both captures. The script records the sample rate as metadata and operates on sample windows. Keep source files and reports in a local lab directory outside the checkout.
+
+Run this PowerShell example from the SYF-Lab root to create synthetic samples in a temporary directory. For a persistent WAX history, use a durable lab directory outside the checkout.
+
+```powershell
+$lab = Join-Path $env:TEMP ('syf-vibration-' + [Guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $lab | Out-Null
+Set-Content -LiteralPath "$lab/reference.csv" -Encoding ascii -Value @('acceleration', -1, 1, -1, 1)
+Set-Content -LiteralPath "$lab/recording.csv" -Encoding ascii -Value @('acceleration', -1, 1, -1, 1, -3, 3, -3, 3)
+
+$report = python -B MEL/motor-vibration/replay.py --reference "$lab/reference.csv" `
+  --recording "$lab/recording.csv" --sample-rate-hz 128 --window-samples 4 --source synthetic-demo
+if ($LASTEXITCODE -ne 0) { throw 'Vibration replay failed' }
+Set-Content -LiteralPath "$lab/replay.json" -Encoding ascii -Value $report
+```
+
+The reference is the median centered RMS of its complete windows. A recording window is flagged when its centered RMS divided by the reference is at least the threshold, which defaults to 1.5. Window indices start at zero. The report records trailing samples discarded from partial windows, both input SHA-256 digests, the detector configuration and the number of flagged windows. The example flags one of two windows, with a peak ratio of 3 at window 1. An RMS flag indicates an increase in vibration amplitude relative to this reference. Diagnosing a defect or forecasting failure would require further validation.
+
+## Keep the run in WAX
+
+The CSV replay runs independently with standard Python. This optional section assumes access to the WMW Python reference CLI (`python -m wax.cli`) with original-payload cells (format 2). A local run on Windows with Python 3.14.0 verified that format. Use the same Python interpreter for the WAX node across runs. In the same PowerShell session, switch to your WMW checkout and initialize a dedicated lab node once.
+
+```powershell
+if (-not $lab -or -not (Test-Path -LiteralPath "$lab/replay.json" -PathType Leaf)) { throw 'Set $lab to the directory containing replay.json' }
+python -m wax.cli --data "$lab/wax" init
+if ($LASTEXITCODE -ne 0) { throw 'WAX initialization failed' }
+```
+
+For each run, set `$lab` to the lab directory, use a distinct reference and keep the receipt. A new PowerShell session needs the same directory path.
+
+```powershell
+if (-not $lab -or -not (Test-Path -LiteralPath "$lab/wax" -PathType Container)) { throw 'Set $lab to the initialized lab directory' }
+$receipt = python -m wax.cli --data "$lab/wax" imprint --type note --source external `
+  --ref syf-lab/motor-vibration/synthetic-demo-01 --file "$lab/replay.json"
+if ($LASTEXITCODE -ne 0) { throw 'WAX imprint failed' }
+$cellId = ($receipt | ConvertFrom-Json).cell_id
+$readback = python -m wax.cli --data "$lab/wax" zoom $cellId
+if ($LASTEXITCODE -ne 0) { throw 'WAX readback failed' }
+$cell = ($readback | ConvertFrom-Json).cell
+$expected = [IO.File]::ReadAllText("$lab/replay.json")
+if ($cell.v -ne 2 -or -not [string]::Equals($expected, $cell.payload, [StringComparison]::Ordinal)) {
+  throw 'WAX payload differs from the recorded replay'
+}
+python -m wax.cli --data "$lab/wax" verify
+if ($LASTEXITCODE -ne 0) { throw 'WAX verification failed' }
+```
+
+Compare the JSON in the zoom response's `cell.payload` with the report. `verify` checks the signed history and rebuilds the index for comparison. Store the lab node outside version control, including its keys. The WAX cell holds the run summary and hashes of the two single-column CSV inputs. Keep the original recordings separately if the experiment needs exact replay.
+
+## Evaluate on recorded signals
+
+The first recorded replay used two captures from [VBL-VA001](https://doi.org/10.5281/zenodo.7006575) by Haris Ihsannur and colleagues (2022), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [Atmaja et al., *Lab-scale Vibration Analysis Dataset and Baseline Methods for Machinery Fault Diagnosis with Machine Learning*](https://doi.org/10.1007/s42417-023-00959-9) for the setup.
+
+| Role | Member of `VBL-VA001.zip` |
+| --- | --- |
+| Nominal reference | `VBL-VA001/normal/normal_000-2_Ch08_100g_PE_Acceleration.csv` |
+| Bearing-fault capture | `VBL-VA001/bearing/bearing_000-2_Ch08_100g_PE_Acceleration.csv` |
+
+To reproduce the exact CSV bytes, run this Python snippet in a fresh working directory beside the downloaded `VBL-VA001.zip`. The extraction keeps the X-axis acceleration (second column, in g) and preserves its decimal text. The [reference report](vbl-replay.json) contains the expected SHA-256 for each derived file.
+
+```python
+import csv
+import io
+from pathlib import Path
+from zipfile import ZipFile
+
+with ZipFile("VBL-VA001.zip") as archive:
+    for condition in ("normal", "bearing"):
+        name = f"{condition}_000-2_Ch08_100g_PE_Acceleration.csv"
+        with archive.open(f"VBL-VA001/{condition}/{name}") as member:
+            rows = csv.reader(io.TextIOWrapper(member, encoding="ascii", newline=""))
+            with Path(f"{condition}-x.csv").open("x", encoding="ascii", newline="\n") as output:
+                output.write("acceleration\n")
+                for row in rows:
+                    output.write(row[1].strip() + "\n")
+```
+
+From the directory containing the two derived CSVs, run the following command with the path to the replay script.
+
+```sh
+python /path/to/SYF-Lab/MEL/motor-vibration/replay.py --reference normal-x.csv --recording bearing-x.csv --sample-rate-hz 20000 --window-samples 2000 --threshold-ratio 1.5 --source zenodo:7006575/Ch08/000-2/X/normal-to-bearing
+```
+
+The replay flagged 49 of 49 complete windows, with a peak ratio of about 3.16. The two conditions were recorded on different pumps, so this result demonstrates replay and logging on recorded data. Estimating detector performance requires more captures and control for the pump and operating conditions.
+
+Use separately recorded captures with a known condition and matched motor speed and load. Record the original source, specific capture and channel, units and any conversion used to obtain each CSV. Use disjoint recordings for the nominal reference and evaluation. For a Jev comparison, replay the same held-out captures through the local baseline and through a version that requests a typed judgment from Jev for ambiguous cases. Compare false alarms, missed detections and request latency. A model score describes its judgment on the supplied measurements.
+
+The current runner accepts recordings supplied as CSV. A live Nexus-Probe adapter, the Jev comparison and an analog front end are future experiments.
+
+```sh
+python -B -m unittest discover -s MEL/motor-vibration -v
+```

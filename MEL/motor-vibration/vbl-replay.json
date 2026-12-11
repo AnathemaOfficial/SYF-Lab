@@ -1,0 +1,26 @@
+{
+  "detector": {
+    "method": "centered-rms-ratio",
+    "reference_median_rms": 0.10828809987730179,
+    "threshold_ratio": 1.5
+  },
+  "recording": {
+    "complete_windows": 49,
+    "discarded_samples": 1842,
+    "sha256": "028f19da229a55d5a3b4b5a544d7e1fb5008aca3fa7c19775ec47c7ddefd484f"
+  },
+  "reference": {
+    "complete_windows": 49,
+    "discarded_samples": 1943,
+    "sha256": "03fa94aca98c09c299b4eccd5ccabb1a2ff7572c6c8f00d1604ae9098852ba44"
+  },
+  "sample_rate_hz": 20000.0,
+  "schema": "syf-lab.motor-vibration.replay.v1",
+  "source": "zenodo:7006575/Ch08/000-2/X/normal-to-bearing",
+  "summary": {
+    "anomalous_windows": 49,
+    "peak_ratio": 3.158428768847122,
+    "peak_window_index": 43
+  },
+  "window_samples": 2000
+}

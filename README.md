@@ -83,6 +83,7 @@ No feedback into the core is permitted.
 |----------|---------|
 | `FRAME-R.md` | Signal transport specification |
 | `MEL/` | Machine Enduro Lab — blind observation experiments |
+| [`MEL/motor-vibration/`](MEL/motor-vibration/) | Motor-vibration replay with a local WAX history |
 | `MEL/inoculums/` | Read-only observer specifications |
 
 ---
