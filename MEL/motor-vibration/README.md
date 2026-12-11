@@ -6,7 +6,7 @@ This experiment replays sampled motor vibration against a nominal reference and 
 
 Use Python 3.12 or later. The replay script uses the standard library and loads each CSV into memory, which suits short captures. Supply two UTF-8 CSV files with a single `acceleration` column, one finite sample per row, and a known shared sample rate. Use the same units, sensor axis, mounting and comparable motor speed and load in both captures. The script records the sample rate as metadata and operates on sample windows. Keep source files and reports in a local lab directory outside the checkout.
 
-This example creates synthetic samples to verify the workflow. It uses PowerShell and runs from the SYF-Lab root.
+Run this PowerShell example from the SYF-Lab root to create synthetic samples in a temporary directory. For a persistent WAX history, use a durable lab directory outside the checkout.
 
 ```powershell
 $lab = Join-Path $env:TEMP ('syf-vibration-' + [Guid]::NewGuid().ToString('N'))
@@ -20,7 +20,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Vibration replay failed' }
 Set-Content -LiteralPath "$lab/replay.json" -Encoding ascii -Value $report
 ```
 
-The reference is the median centered RMS of its complete windows. A recording window is flagged when its centered RMS divided by the reference is at least the threshold, which defaults to 1.5. Window indices start at zero. The report records trailing samples discarded from partial windows, both input SHA-256 digests, the detector configuration and the number of flagged windows. The example flags one of two windows, with a peak ratio of 3 at window 1. An RMS flag is an amplitude change relative to this reference. Diagnosing a defect or forecasting failure would require further validation.
+The reference is the median centered RMS of its complete windows. A recording window is flagged when its centered RMS divided by the reference is at least the threshold, which defaults to 1.5. Window indices start at zero. The report records trailing samples discarded from partial windows, both input SHA-256 digests, the detector configuration and the number of flagged windows. The example flags one of two windows, with a peak ratio of 3 at window 1. An RMS flag indicates an increase in vibration amplitude relative to this reference. Diagnosing a defect or forecasting failure would require further validation.
 
 ## Keep the run in WAX
 
@@ -51,7 +51,7 @@ python -m wax.cli --data "$lab/wax" verify
 if ($LASTEXITCODE -ne 0) { throw 'WAX verification failed' }
 ```
 
-Compare the JSON in the zoom response's `cell.payload` with the report. `verify` checks the signed history and rebuilds the index for comparison. Store the lab node outside version control, including its keys. The WAX cell holds the run summary and source hashes. Keep the original recordings separately if the experiment needs exact replay.
+Compare the JSON in the zoom response's `cell.payload` with the report. `verify` checks the signed history and rebuilds the index for comparison. Store the lab node outside version control, including its keys. The WAX cell holds the run summary and hashes of the two single-column CSV inputs. Keep the original recordings separately if the experiment needs exact replay.
 
 ## Evaluate on recorded signals
 
@@ -62,7 +62,7 @@ The first recorded replay used two captures from [VBL-VA001](https://doi.org/10.
 | Nominal reference | `VBL-VA001/normal/normal_000-2_Ch08_100g_PE_Acceleration.csv` |
 | Bearing-fault capture | `VBL-VA001/bearing/bearing_000-2_Ch08_100g_PE_Acceleration.csv` |
 
-To reproduce the exact CSV bytes, run this Python snippet beside the downloaded `VBL-VA001.zip` in a working directory outside the checkout. The [reference report](vbl-replay.json) contains the expected SHA-256 for each derived file.
+To reproduce the exact CSV bytes, run this Python snippet in a fresh working directory beside the downloaded `VBL-VA001.zip`. The extraction keeps the X-axis acceleration (second column, in g) and preserves its decimal text. The [reference report](vbl-replay.json) contains the expected SHA-256 for each derived file.
 
 ```python
 import csv
@@ -81,7 +81,13 @@ with ZipFile("VBL-VA001.zip") as archive:
                     output.write(row[1].strip() + "\n")
 ```
 
-To reproduce it, extract the second column (X acceleration, in g) from each headerless source into a separate CSV with the `acceleration` header. Retain the sample order and values. Use `--sample-rate-hz 20000 --window-samples 2000 --threshold-ratio 1.5`. The replay flagged 49 of 49 complete windows, with a peak ratio of about 3.16. The two conditions were recorded on different pumps, so this result demonstrates replay and logging on recorded data. Estimating detector performance requires more captures and control for the pump and operating conditions.
+From the directory containing the two derived CSVs, run the following command with the path to the replay script.
+
+```sh
+python /path/to/SYF-Lab/MEL/motor-vibration/replay.py --reference normal-x.csv --recording bearing-x.csv --sample-rate-hz 20000 --window-samples 2000 --threshold-ratio 1.5 --source zenodo:7006575/Ch08/000-2/X/normal-to-bearing
+```
+
+The replay flagged 49 of 49 complete windows, with a peak ratio of about 3.16. The two conditions were recorded on different pumps, so this result demonstrates replay and logging on recorded data. Estimating detector performance requires more captures and control for the pump and operating conditions.
 
 Use separately recorded captures with a known condition and matched motor speed and load. Record the original source, specific capture and channel, units and any conversion used to obtain each CSV. Use disjoint recordings for the nominal reference and evaluation. For a Jev comparison, replay the same held-out captures through the local baseline and through a version that requests a typed judgment from Jev for ambiguous cases. Compare false alarms, missed detections and request latency. A model score describes its judgment on the supplied measurements.
 

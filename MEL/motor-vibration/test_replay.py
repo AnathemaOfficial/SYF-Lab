@@ -1,6 +1,8 @@
 """CLI regression tests for the motor vibration replay."""
 
+import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -60,7 +62,17 @@ class ReplayTests(unittest.TestCase):
 
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(result.stdout, "")
-        self.assertIn("reference", result.stderr.lower())
+        self.assertIn("reference.csv: at least one complete window is required", result.stderr)
+
+    def test_report_identifies_both_exact_inputs(self) -> None:
+        result = self.run_replay([-1, 1, -1, 1], [-3, 3, -3, 3])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads(result.stdout)
+        self.assertEqual(report["schema"], "syf-lab.motor-vibration.replay.v1")
+        for role, amplitude in (("reference", 1), ("recording", 3)):
+            lines = ["acceleration", *[str(-amplitude), str(amplitude)] * 2, ""]
+            digest = hashlib.sha256(os.linesep.join(lines).encode("ascii")).hexdigest()
+            self.assertEqual(report[role]["sha256"], digest)
 
     def test_rejects_constant_reference(self) -> None:
         result = self.run_replay([3, 3, 3, 3], [-1, 1, -1, 1])
@@ -73,7 +85,7 @@ class ReplayTests(unittest.TestCase):
 
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(result.stdout, "")
-        self.assertIn("recording", result.stderr.lower())
+        self.assertIn("recording.csv:6: sample must be finite", result.stderr)
 
 
 if __name__ == "__main__":
