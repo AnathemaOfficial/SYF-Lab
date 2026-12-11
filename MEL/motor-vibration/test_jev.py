@@ -58,6 +58,45 @@ class JevTests(unittest.TestCase):
                 self.assertEqual(result["jev"]["status"], "pending")
                 self.assertEqual(result["baseline"]["outcome"], "unlabeled")
 
+    def test_below_lower_margin_uses_only_local_nominal(self):
+        with patch.object(jev, "call_jev") as api:
+            row = jev.evaluate(report(1.34), "nominal", "jev-latest", True)
+        api.assert_not_called()
+        self.assertEqual(row["jev"]["status"], "local_only")
+        self.assertEqual(row["assisted"]["outcome"], "true_negative")
+
+    def test_invalid_programmatic_args_prevent_calls(self):
+        for args in (
+            (report().decode(), "review", "jev-latest", True),
+            (report(), "unknown", "jev-latest", True),
+            (report(), None, None, True), (report(), None, " ", True),
+            (report(), None, "", True), (report(), None, "jev\rlatest", True),
+            (report(), None, "jev-latest", "false"),
+        ):
+            with self.subTest(args=args[1:]), patch.object(jev, "call_jev") as api:
+                with self.assertRaises(ValueError):
+                    jev.evaluate(*args)
+                api.assert_not_called()
+
+    def test_live_request_requires_a_valid_key(self):
+        for key in ("", "split key"):
+            with self.subTest(key=key), patch.dict("os.environ", {"TYPESAFE_API_KEY": key}), \
+                    patch.object(jev, "call_jev") as api:
+                with self.assertRaisesRegex(ValueError, "TYPESAFE_API_KEY"):
+                    jev.evaluate(report(), None, "jev-latest", True)
+                api.assert_not_called()
+
+    def test_http_status_and_oversize_replies_are_rejected(self):
+        for status, payload, message in ((403, b"", "HTTP 403"), (200, b"x" * 65537, "64 KiB")):
+            with self.subTest(status=status), patch.object(jev.http.client, "HTTPSConnection") as https:
+                conn = https.return_value
+                response = conn.getresponse.return_value
+                response.status = status
+                response.read.return_value = payload
+                with self.assertRaisesRegex(ValueError, message):
+                    jev.call_jev({}, "test-key")
+                conn.close.assert_called_once()
+
     def test_lower_boundary_of_custom_threshold(self):
         capture = json.loads(report(0.945))
         capture["detector"]["threshold_ratio"] = 1.05
@@ -78,6 +117,15 @@ class JevTests(unittest.TestCase):
         reply["answers"]["assessment"]["probabilities"]["nominal"] = float("nan")
         with self.assertRaises(ValueError):
             jev.checked_answer(reply)
+
+    def test_reject_invalid_probability_sum_and_losing_choice(self):
+        for p, expected in ((0.6, "sum"), (0.8, "inconsistent")):
+            with self.subTest(expected=expected):
+                reply = provider_reply()
+                answer = reply["answers"]["assessment"]
+                answer["probabilities"] = {"nominal": p, "review": 0.1, "insufficient": 0.1}
+                with self.assertRaisesRegex(ValueError, expected):
+                    jev.checked_answer(reply)
 
     def test_live_choice_can_correct_both_kinds_of_baseline_errors(self):
         for capture, label, before, after in (

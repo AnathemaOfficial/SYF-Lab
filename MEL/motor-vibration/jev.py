@@ -120,6 +120,18 @@ def outcome(label, decision):
 
 
 def evaluate(data, label, model, live):
+    if not isinstance(data, (bytes, bytearray)):
+        raise ValueError("expected replay JSON as bytes")
+    if label not in (None, "nominal", "review"):
+        raise ValueError("expected a nominal or review label")
+    if not isinstance(model, str) or not model or any(
+        char.isspace() or not char.isprintable() for char in model
+    ):
+        raise ValueError("expected a nonempty TypeSafe model name without whitespace")
+    if type(live) is not bool:
+        raise ValueError("live must be a boolean")
+    data = bytes(data)
+    replay_sha256 = hashlib.sha256(data).hexdigest()
     state = observation(json.loads(data))
     baseline = "review" if state["anomalous_windows"] else "nominal"
     threshold = Decimal(str(state["threshold_ratio"]))
@@ -145,7 +157,7 @@ def evaluate(data, label, model, live):
     return {
         "schema": "syf-lab.motor-vibration.jev.v1",
         "rubric": RUBRIC,
-        "replay_sha256": hashlib.sha256(data).hexdigest(),
+        "replay_sha256": replay_sha256,
         "label": label,
         "baseline": {"decision": baseline, "outcome": outcome(label, baseline)},
         "assisted": {"decision": decision, "outcome": outcome(label, decision)},

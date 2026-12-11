@@ -95,7 +95,7 @@ The current runner accepts recordings supplied as CSV. A live Nexus-Probe adapte
 
 ## Compare the local decision with Jev
 
-Run the commands below from the SYF-Lab root. The first command evaluates the saved replay offline. The baseline labels a capture for review if any complete window reaches the RMS threshold. The assisted arm uses that decision unless the peak ratio falls within 10% on either side of the threshold. This initial band is an experimental setting. The recorded VBL example above takes the local path in both arms.
+Run the commands below from the SYF-Lab root. The first command evaluates the saved replay offline. The baseline flags a capture for review if any complete window reaches the RMS threshold. The assisted arm uses that decision unless the peak ratio falls within 10% on either side of the threshold. This initial band is an experimental setting. The recorded VBL example above takes the local path in both arms.
 
 ```powershell
 python -B MEL/motor-vibration/jev.py "$lab/replay.json"
@@ -112,9 +112,9 @@ Set-Content -LiteralPath "$lab/borderline.json" -Encoding ascii -Value $report
 python -B MEL/motor-vibration/jev.py "$lab/borderline.json"
 ```
 
-The offline output shows the proposed TypeSafe request and leaves the response pending. To measure a live decision, configure `TYPESAFE_API_KEY` in the process environment and add `--live`. The request contains the model selector, a fixed question and four measurements: the total and flagged window counts, peak ratio, and threshold. The evaluation records the model identifier returned by the service, its choice, probabilities, confidence, and request latency. The default model selector is `jev-latest`. Use `--model` to choose a specific available version. [TypeSafe Choice documentation](https://docs.typesafe.ai/primitives/choice)
+The offline output shows the proposed TypeSafe request and leaves the response pending. To measure a live decision, configure `TYPESAFE_API_KEY` in the process environment and add `--live`. The request contains the model selector, a fixed question and four numeric fields summarizing the replay and its configuration. These are the total and flagged window counts, the peak ratio and the configured threshold. The evaluation records the model identifier returned by the service, its choice, probabilities, confidence, and request latency. The default model selector is `jev-latest`. Use `--model` to choose a specific available version. [TypeSafe Choice documentation](https://docs.typesafe.ai/primitives/choice)
 
-For a labeled comparison, use `--label nominal` or `--label review` from an independent assessment of the capture. The label stays in the local result. Across held-out captures, count false alarms, misses and abstentions per arm. Track attempted calls, including API or response errors that exit with a nonzero status and produce no result row. Record each completed comparison JSON as its own WAX note using the imprint procedure above. Its replay hash identifies the exact input report.
+For a labeled comparison, use `--label nominal` or `--label review` from an independent assessment of the capture. The label stays in the local result. Report how many held-out labeled captures have decisions from both arms. Compare false alarms and misses on those same captures, and count abstentions, pending decisions and unlabeled captures separately. Track attempted calls, including API or response errors that exit with a nonzero status and produce no result row. Record each completed comparison JSON as its own WAX note using the imprint procedure above. Its replay hash identifies the exact input report.
 
 ```sh
 python -B -m unittest discover -s MEL/motor-vibration -v
